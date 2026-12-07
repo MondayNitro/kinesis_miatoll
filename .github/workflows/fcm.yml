@@ -8,18 +8,20 @@ on:
         default: 'MondayNitro/android_kernel_motorola_sm6375'
       branch:
         description: Kernel branch, tag or SHA
-        default: 'lineage-23.2'
+        default: 'lineage-22.2'
       defconfig:
         description: Defconfig path
         required: true
         default: fogos_defconfig
-      release:
-        description: current, all, or a kernel/configs release dir (t = FCM 7)
-        default: current
-      non_debuggable:
-        description: Also require non_debuggable.config (user builds)
-        type: boolean
-        default: false
+      configs_repo:
+        description: kernel/configs repo (owner/name)
+        default: 'LineageOS/android_kernel_configs'
+      configs_ref:
+        description: kernel/configs branch, tag or SHA
+        default: 'lineage-22.2'
+      configs_path:
+        description: Path inside configs repo (e.g. s/android-5.4)
+        default: 's/android-5.4'
 
 jobs:
   check:
@@ -59,7 +61,17 @@ jobs:
           "$tc/clang" --version | head -n1
 
       - name: Fetch kernel/configs
-        run: git clone --quiet https://android.googlesource.com/kernel/configs "$RUNNER_TEMP/kconfigs"
+        env:
+          CONFIGS_REPO: ${{ inputs.configs_repo }}
+          CONFIGS_REF: ${{ inputs.configs_ref }}
+        run: |
+          dst="$RUNNER_TEMP/kconfigs"
+          git init --quiet "$dst"
+          git -C "$dst" remote add origin "https://github.com/${CONFIGS_REPO}.git"
+          # fetch handles branch, tag, or SHA
+          git -C "$dst" fetch --quiet --depth 1 origin "$CONFIGS_REF"
+          git -C "$dst" checkout --quiet FETCH_HEAD
+          echo "configs HEAD: $(git -C "$dst" rev-parse HEAD)"
 
       - name: Generate .config
         id: cfg
@@ -89,34 +101,44 @@ jobs:
       - name: Check against kernel/configs
         env:
           CFG_REPO: ${{ runner.temp }}/kconfigs
+          CFG_PATH: ${{ inputs.configs_path }}
+          CFG_SRC: ${{ inputs.configs_repo }}@${{ inputs.configs_ref }}
           KERNEL_DIR: ${{ github.workspace }}/kernel
-          RELEASE: ${{ inputs.release }}
-          NON_DEBUGGABLE: ${{ inputs.non_debuggable }}
           DEFCONFIG: ${{ inputs.defconfig }}
           KVER: ${{ steps.cfg.outputs.kver }}
         run: |
           python3 - <<'PY'
-          import os, re, subprocess, sys
+          import os, re, sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
           CFG = Path(os.environ["CFG_REPO"])
+          CFG_PATH = os.environ["CFG_PATH"].strip().strip("/")
+          CFG_SRC = os.environ["CFG_SRC"]
           KERNEL = Path(os.environ["KERNEL_DIR"])
           ARCH = "arm64"
-          WANT = (os.environ["RELEASE"] or "current").strip()
-          NONDEBUG = os.environ["NON_DEBUGGABLE"] == "true"
 
           m = re.match(r"(\d+)\.(\d+)\.(\d+)", os.environ["KVER"])
           if not m:
               sys.exit(f"cannot parse kernel version {os.environ['KVER']!r}")
           KVER = tuple(int(x) for x in m.groups())
-          SUB = f"android-{KVER[0]}.{KVER[1]}"
-
 
           def die(msg):
               print(f"::error::{msg}")
               sys.exit(2)
 
+          target = CFG / CFG_PATH
+          if not target.is_dir():
+              die(f"{CFG_PATH!r} not found in {CFG_SRC}")
+
+          # Soft sanity: if path encodes a kernel version (android-X.Y),
+          # warn when it doesn't match what we actually built.
+          mt = re.match(r"android-(\d+)\.(\d+)$", CFG_PATH)
+          if mt:
+              want_mm = (int(mt[1]), int(mt[2]))
+              if (KVER[0], KVER[1]) != want_mm:
+                  print(f"::warning::checking {CFG_SRC}:{CFG_PATH} against "
+                        f"kernel {os.environ['KVER']} (version mismatch)")
 
           # --- resolved .config -------------------------------------------------
           conf = {}
@@ -129,52 +151,16 @@ jobs:
               if mt:
                   conf[mt[1]] = "n"
 
-          # every symbol the tree defines, to tell "needs backport" from "just disabled"
+          # every symbol the tree defines, to distinguish
+          # "needs backport" from "in tree but disabled"
           symbols = set()
           for p in KERNEL.rglob("Kconfig*"):
               if p.is_file() and (KERNEL / "out") not in p.parents:
                   symbols.update(re.findall(r"(?m)^\s*(?:menu)?config\s+(\w+)",
                                             p.read_text(errors="ignore")))
 
-
-          # --- pick which kernel/configs release(s) to check --------------------
-          def added_time(path):
-              out = subprocess.run(
-                  ["git", "-C", str(CFG), "log", "--diff-filter=A", "--format=%ct", "--", path],
-                  capture_output=True, text=True).stdout.split()
-              return int(out[-1]) if out else 0
-
-
-          releases = {}
-          for d in CFG.iterdir():
-              if d.is_dir() and not d.name.startswith((".", "android-")) and (d / SUB).is_dir():
-                  releases[d.name] = d / SUB
-          ordered = sorted(releases, key=lambda r: added_time(f"{r}/{SUB}/android-base.config"))
-          top = CFG / SUB
-
-          todo = []
-          if WANT == "all":
-              todo = [(r, releases[r]) for r in ordered]
-              if top.is_dir():
-                  todo.append(("current (top-level)", top))
-          elif WANT == "current":
-              if top.is_dir():
-                  todo = [("current (top-level)", top)]
-              elif ordered:
-                  r = ordered[-1]
-                  todo = [(f"{r} (newest release, no top-level {SUB})", releases[r])]
-          elif WANT in releases:
-              todo = [(WANT, releases[WANT])]
-          else:
-              die(f"release {WANT!r} has no {SUB}; available: {', '.join(ordered) or 'none'}")
-          if not todo:
-              die(f"kernel/configs has no requirements for {SUB}")
-
-
-          # --- matching ---------------------------------------------------------
           def unq(s):
               return s.strip().strip('"')
-
 
           def satisfied(typ, want, have):
               if typ in ("bool", "tristate"):
@@ -193,7 +179,6 @@ jobs:
                   return False
               return True  # unknown type: don't flag
 
-
           def parse_fragment(path):
               for line in path.read_text().splitlines():
                   line = line.strip()
@@ -207,12 +192,10 @@ jobs:
                   if mt:
                       yield mt[1], "tristate", "n"
 
-
           def items(el):
               for c in el.findall("config"):
                   v = c.find("value")
                   yield c.findtext("key").strip(), v.get("type"), (v.text or "").strip()
-
 
           def check(d):
               fails = []
@@ -228,10 +211,7 @@ jobs:
                   else:
                       fails.append((key, val, have if have is not None else "unset", src, "Value mismatch"))
 
-              frags = [d / "android-base.config", d / f"android-base-{ARCH}.config"]
-              if NONDEBUG:
-                  frags.append(d / "non_debuggable.config")
-              for f in frags:
+              for f in (d / "android-base.config", d / f"android-base-{ARCH}.config"):
                   if f.exists():
                       for key, typ, val in parse_fragment(f):
                           need(key, typ, val, f.name)
@@ -254,31 +234,26 @@ jobs:
                           need(key, typ, val, xf.name)
               return fails
 
-
-          # --- report -----------------------------------------------------------
-          rows, total = [], 0
-          for label, d in todo:
-              fails = check(d)
-              total += len(fails)
-              rows.append((label, fails))
-              print(f"\n== {label}: {'PASS' if not fails else str(len(fails)) + ' problem(s)'} ==")
-              for key, exp, got, src, why in fails:
-                  print(f"  {why}: {key} expected {exp}, found {got}  [{src}]")
+          fails = check(target)
+          print(f"\n== {CFG_SRC}:{CFG_PATH}: "
+                f"{'PASS' if not fails else str(len(fails)) + ' problem(s)'} ==")
+          for key, exp, got, src, why in fails:
+              print(f"  {why}: {key} expected {exp}, found {got}  [{src}]")
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
-              s.write(f"### FCM check: `{os.environ['DEFCONFIG']}` (kernel {os.environ['KVER']})\n\n")
-              s.write("| Release | Result |\n|---|---|\n")
-              for label, fails in rows:
-                  res = "pass" if not fails else f"{len(fails)} problem(s)"
-                  s.write(f"| {label} | {res} |\n")
-              for label, fails in rows:
-                  if fails:
-                      s.write(f"\n**{label}**\n\n| Config | Expected | Found | Source | Note |\n|---|---|---|---|---|\n")
-                      for key, exp, got, src, why in fails:
-                          s.write(f"| `{key}` | `{exp}` | `{got}` | {src} | {why} |\n")
+              s.write(f"### FCM check: `{os.environ['DEFCONFIG']}` "
+                      f"(kernel {os.environ['KVER']})\n\n")
+              s.write(f"Source: `{CFG_SRC}` path `{CFG_PATH}`\n\n")
+              s.write("| Result |\n|---|\n")
+              s.write(f"| {'pass' if not fails else f'{len(fails)} problem(s)'} |\n")
+              if fails:
+                  s.write("\n| Config | Expected | Found | Source | Note |\n"
+                          "|---|---|---|---|---|\n")
+                  for key, exp, got, src, why in fails:
+                      s.write(f"| `{key}` | `{exp}` | `{got}` | {src} | {why} |\n")
 
-          if total and WANT != "all":
-              die(f"{total} FCM requirement(s) not met")
+          if fails:
+              die(f"{len(fails)} FCM requirement(s) not met")
           PY
 
       - name: Upload resolved .config
