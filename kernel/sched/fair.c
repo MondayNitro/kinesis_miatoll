@@ -21,6 +21,10 @@
  *  Copyright (C) 2007 Red Hat, Inc., Peter Zijlstra
  */
 #include "sched.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "walt/walt_direct.h"
+#endif
+
 
 #include <trace/events/sched.h>
 #include <trace/hooks/sched.h>
@@ -5046,6 +5050,17 @@ static inline int task_fits_cpu(struct task_struct *p, int cpu)
 static inline void update_misfit_status(struct task_struct *p, struct rq *rq)
 {
 	int cpu = cpu_of(rq);
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		bool walt_need_update = true;
+		android_rvh_update_misfit_status(NULL, p, rq, &walt_need_update);
+		if (!walt_need_update) {
+			rq->misfit_task_load = 0;
+			return;
+		}
+	}
+#endif
+
 
 	/*
 	 * Affinity allows us to go somewhere higher?  Or are we on biggest
@@ -6605,6 +6620,10 @@ static void
 enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
 	int task_new = !(flags & ENQUEUE_WAKEUP);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_enqueue_task(NULL, rq, p, flags);
+#endif
+
 	struct sched_entity *se = &p->se;
 	struct cfs_rq *cfs_rq = &rq->cfs;
 	unsigned long weight;
@@ -6784,6 +6803,10 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
 static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
 	if (!p->se.sched_delayed)
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_dequeue_task(NULL, rq, p, flags);
+#endif
+
 		util_est_dequeue(&rq->cfs, p);
 
 	if (!__dequeue_task(rq, p, flags))
@@ -8431,6 +8454,15 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
 
 again:
 	p = pick_task_fair(rq);
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		struct sched_entity *walt_se = p ? &p->se : NULL;
+		bool walt_repick = false;
+		walt_cfs_replace_next_task_fair(NULL, rq, &p, &walt_se,
+						&walt_repick, true, prev);
+	}
+#endif
+
 	if (!p)
 		goto idle;
 
@@ -8906,6 +8938,10 @@ int can_migrate_task(struct task_struct *p, struct lb_env *env)
 		p->sched_task_hot = 0;
 
 	trace_android_rvh_can_migrate_task(p, env->dst_cpu, &can_migrate);
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_can_migrate_task(NULL, p, env->dst_cpu, &can_migrate);
+#endif
+
 	if (!can_migrate)
 		return 0;
 
@@ -9520,6 +9556,10 @@ static unsigned long scale_rt_capacity(int cpu)
 static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 {
 	unsigned long capacity = scale_rt_capacity(cpu);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_update_cpu_capacity(NULL, cpu, &capacity);
+#endif
+
 	struct sched_group *sdg = sd->groups;
 
 	if (!capacity)
@@ -10879,6 +10919,16 @@ static struct rq *find_busiest_queue(struct lb_env *env,
 				     struct sched_group *group)
 {
 	struct rq *busiest = NULL, *rq;
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		int walt_done = 0;
+		walt_find_busiest_queue(NULL, env->dst_cpu, group, env->cpus,
+					&busiest, &walt_done);
+		if (walt_done)
+			return busiest;
+	}
+#endif
+
 	unsigned long busiest_util = 0, busiest_load = 0, busiest_capacity = 1;
 	unsigned int busiest_nr = 0;
 	int i;
@@ -11711,6 +11761,12 @@ static inline int on_null_domain(struct rq *rq)
 static inline int find_new_ilb(void)
 {
 	int ilb, this_cpu = smp_processor_id();
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_find_new_ilb(NULL, nohz.idle_cpus_mask, &ilb);
+	if (ilb != nr_cpu_ids)
+		return ilb;
+#endif
+
 	const struct cpumask *hk_mask;
 
 	hk_mask = housekeeping_cpumask(HK_FLAG_MISC);
@@ -11869,6 +11925,13 @@ static void nohz_balancer_kick(struct rq *rq)
 	}
 out:
 	if (READ_ONCE(nohz.needs_update))
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		int walt_done = 0;
+		walt_nohz_balancer_kick(NULL, rq, &flags, &walt_done);
+	}
+#endif
+
 		flags |= NOHZ_NEXT_KICK;
 
 	if (flags)
@@ -12184,6 +12247,15 @@ static inline void nohz_newidle_balance(struct rq *this_rq) { }
  */
 static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 {
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		int walt_done = 0;
+		walt_sched_newidle_balance(NULL, this_rq, rf, &pulled_task, &walt_done);
+		if (walt_done)
+			return pulled_task;
+	}
+#endif
 	unsigned long next_balance = jiffies + HZ;
 	int this_cpu = this_rq->cpu;
 	int continue_balancing = 1;
@@ -13041,6 +13113,19 @@ static inline void *select_task_rq_fair_dummy(void)
 }
 #define select_task_rq_fair cass_select_task_rq_fair
 #endif /* CONFIG_SCHED_CASS */
+
+#ifdef CONFIG_SCHED_WALT_PORT
+#ifndef CONFIG_SCHED_CASS
+#include "walt/walt_cass.h"
+
+/* Use WALT. A dummy wrapper ensures the replaced function is still "used". */
+static inline void *select_task_rq_fair_walt_dummy(void)
+{
+	return (void *)select_task_rq_fair;
+}
+#define select_task_rq_fair walt_cass_select_task_rq_fair
+#endif /* !CONFIG_SCHED_CASS */
+#endif /* CONFIG_SCHED_WALT_PORT */
 
 /*
  * All the scheduling class methods:

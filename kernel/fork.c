@@ -18,6 +18,10 @@
 #include <linux/sched/mm.h>
 #include <linux/sched/coredump.h>
 #include <linux/sched/user.h>
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "sched/walt/walt_direct.h"
+#endif
+
 #include <linux/sched/numa_balancing.h>
 #include <linux/sched/stat.h>
 #include <linux/sched/task.h>
@@ -522,6 +526,11 @@ void put_task_stack(struct task_struct *tsk)
 
 void free_task(struct task_struct *tsk)
 {
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_flush_task(NULL, tsk);
+	kfree(tsk->walt);
+	tsk->walt = NULL;
+#endif
 	cpufreq_task_times_exit(tsk);
 	scs_release(tsk);
 

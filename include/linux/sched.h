@@ -657,6 +657,10 @@ struct kmap_ctrl {
 #endif
 };
 
+#ifdef CONFIG_SCHED_WALT_PORT
+struct walt_task_struct;
+#endif
+
 struct task_struct {
 #ifdef CONFIG_THREAD_INFO_IN_TASK
 	/*
@@ -1366,6 +1370,10 @@ struct task_struct {
 #ifdef CONFIG_GCC_PLUGIN_STACKLEAK
 	unsigned long			lowest_stack;
 	unsigned long			prev_lowest_stack;
+#endif
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	struct walt_task_struct	*walt;
 #endif
 
 	ANDROID_VENDOR_DATA_ARRAY(1, 3);

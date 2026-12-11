@@ -21,6 +21,10 @@
 #include "../smpboot.h"
 
 #include "pelt.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "walt/walt_direct.h"
+#endif
+
 #include "smp.h"
 
 #define CREATE_TRACE_POINTS
@@ -998,6 +1002,10 @@ void resched_cpu(int cpu)
 int get_nohz_timer_target(void)
 {
 	int i, cpu = smp_processor_id(), default_cpu = -1;
+#ifdef CONFIG_SCHED_WALT_PORT
+	bool walt_done = false;
+#endif
+
 	struct sched_domain *sd;
 	const struct cpumask *hk_mask;
 
@@ -1028,6 +1036,10 @@ int get_nohz_timer_target(void)
 unlock:
 	rcu_read_unlock();
 	return cpu;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_get_nohz_timer_target(NULL, &cpu, &walt_done);
+#endif
+
 }
 
 /*
@@ -2334,6 +2346,15 @@ static inline bool rq_has_pinned_tasks(struct rq *rq)
  */
 static inline bool is_cpu_allowed(struct task_struct *p, int cpu)
 {
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		bool walt_allowed = true;
+		android_rvh_is_cpu_allowed(NULL, p, cpu, &walt_allowed);
+		if (!walt_allowed)
+			return false;
+	}
+#endif
 	/* When not in the task's cpumask, no point in looking further. */
 	if (!cpumask_test_cpu(cpu, p->cpus_ptr))
 		return false;
@@ -2888,6 +2909,11 @@ static int __set_cpus_allowed_ptr(struct task_struct *p,
 	const struct cpumask *cpu_valid_mask = cpu_active_mask;
 	unsigned int dest_cpu;
 	struct rq_flags rf;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_set_cpus_allowed_by_task(NULL, cpu_valid_mask, new_mask,
+					     p, &dest_cpu);
+#endif
+
 	struct rq *rq;
 	int ret = 0;
 
@@ -2999,6 +3025,10 @@ void set_task_cpu(struct task_struct *p, unsigned int new_cpu)
 #endif
 
 	trace_sched_migrate_task(p, new_cpu);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_set_task_cpu(NULL, p, new_cpu);
+#endif
+
 
 	if (task_cpu(p) != new_cpu) {
 		if (p->sched_class->migrate_task_rq)
@@ -3609,6 +3639,15 @@ bool cpus_share_cache(int this_cpu, int that_cpu)
 #if SCHED_FEAT_TTWU_QUEUE
 static inline bool ttwu_queue_cond(struct task_struct *p, int cpu)
 {
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		bool walt_cond = true;
+		android_rvh_ttwu_cond(NULL, cpu, &walt_cond);
+		if (!walt_cond)
+			return false;
+	}
+#endif
 #ifdef CONFIG_SMP
 	if (p->sched_class == &stop_sched_class)
 		return false;
@@ -3833,6 +3872,10 @@ int try_to_wake_up(struct task_struct *p, unsigned int state, int wake_flags)
 	preempt_disable();
 
 	wake_flags |= WF_TTWU;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_try_to_wake_up(NULL, p);
+#endif
+
 
 	if (p == current) {
 		/*
@@ -4322,6 +4365,20 @@ late_initcall(sched_core_sysctl_init);
 int sched_fork(unsigned long clone_flags, struct task_struct *p)
 {
 	__sched_fork(clone_flags, p);
+#ifdef CONFIG_SCHED_WALT_PORT
+	p->walt = kzalloc(sizeof(*p->walt), GFP_KERNEL);
+	if (!p->walt)
+		return -ENOMEM;
+	p->walt->task = p;
+#endif
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_sched_fork_init(NULL, p);
+#endif
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_new_task_stats(NULL, p);
+#endif
 	/*
 	 * We mark the process as NEW here. This guarantees that
 	 * nobody will actually run it, and a signal or other external
@@ -4439,6 +4496,10 @@ void wake_up_new_task(struct task_struct *p)
 	struct rq_flags rf;
 	struct rq *rq;
 	int wake_flags = WF_FORK;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_wake_up_new_task(NULL, p);
+#endif
+
 
 	raw_spin_lock_irqsave(&p->pi_lock, rf.flags);
 	WRITE_ONCE(p->__state, TASK_RUNNING);
@@ -5073,6 +5134,15 @@ void sched_exec(void)
 	struct task_struct *p = current;
 	unsigned long flags;
 	int dest_cpu;
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		bool walt_cond = true;
+		android_rvh_sched_exec(NULL, &walt_cond);
+		if (!walt_cond)
+			goto unlock;
+	}
+#endif
+
 
 	raw_spin_lock_irqsave(&p->pi_lock, flags);
 	dest_cpu = p->sched_class->select_task_rq(p, task_cpu(p), WF_EXEC);
@@ -5191,6 +5261,12 @@ void scheduler_tick(void)
 #endif
 
 	trace_android_vh_scheduler_tick(rq);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_tick_entry(NULL, rq);
+	android_vh_scheduler_tick(NULL, rq);
+	long_running_rt_task_notifier(NULL, rq);
+#endif
+
 }
 
 #ifdef CONFIG_NO_HZ_FULL
@@ -6181,6 +6257,10 @@ static void __sched notrace __schedule(int sched_mode)
 
 	next = pick_next_task(rq, prev, &rf);
 picked:
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_schedule(NULL, prev, next, rq);
+#endif
 	clear_tsk_need_resched(prev);
 	clear_preempt_need_resched();
 
@@ -8022,7 +8102,18 @@ static void do_sched_yield(void)
 	rq = this_rq_lock_irq(&rf);
 
 	schedstat_inc(rq->yld_count);
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		long walt_skip = 0;
+		walt_do_sched_yield_before(NULL, &walt_skip);
+	}
+#endif
+
 	current->sched_class->yield_task(rq);
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_do_sched_yield(NULL, rq);
+#endif
+
 
 	preempt_disable();
 	rq_unlock_irq(rq, &rf);
@@ -8999,6 +9090,10 @@ static void sched_rq_cpu_starting(unsigned int cpu)
 int sched_cpu_starting(unsigned int cpu)
 {
 	sched_core_cpu_starting(cpu);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_sched_cpu_starting(NULL, cpu);
+#endif
+
 	sched_rq_cpu_starting(cpu);
 	sched_tick_start(cpu);
 	return 0;
@@ -9075,6 +9170,10 @@ int sched_cpu_dying(unsigned int cpu)
 	rq_unlock_irqrestore(rq, &rf);
 
 	calc_load_migrate(rq);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_sched_cpu_dying(NULL, cpu);
+#endif
+
 	update_max_interval();
 	hrtick_clear(rq);
 	sched_core_cpu_dying(cpu);
@@ -9578,6 +9677,9 @@ static void sched_free_group(struct task_group *tg)
 	free_fair_sched_group(tg);
 	free_rt_sched_group(tg);
 	autogroup_free(tg);
+#ifdef CONFIG_SCHED_WALT_PORT
+	kfree(tg->walt);
+#endif
 	kmem_cache_free(task_group_cache, tg);
 }
 
@@ -9605,6 +9707,11 @@ struct task_group *sched_create_group(struct task_group *parent)
 	tg = kmem_cache_alloc(task_group_cache, GFP_KERNEL | __GFP_ZERO);
 	if (!tg)
 		return ERR_PTR(-ENOMEM);
+#ifdef CONFIG_SCHED_WALT_PORT
+	tg->walt = kzalloc(sizeof(*tg->walt), GFP_KERNEL);
+	if (!tg->walt)
+		goto err;
+#endif
 
 	if (!alloc_fair_sched_group(tg, parent))
 		goto err;
@@ -9785,6 +9892,10 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 {
 	struct task_group *tg = css_tg(css);
 	struct task_group *parent = css_tg(css->parent);
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_cpu_cgroup_online(NULL, css);
+#endif
+
 
 	if (parent)
 		sched_online_group(tg, parent);
@@ -9836,6 +9947,10 @@ static void cpu_cgroup_attach(struct cgroup_taskset *tset)
 {
 	struct task_struct *task;
 	struct cgroup_subsys_state *css;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_cpu_cgroup_attach(NULL, tset);
+#endif
+
 
 	cgroup_taskset_for_each(task, css, tset)
 		sched_move_task(task);

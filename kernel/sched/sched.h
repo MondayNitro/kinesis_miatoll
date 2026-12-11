@@ -362,6 +362,11 @@ struct cfs_bandwidth {
 };
 
 /* Task group related information */
+#ifdef CONFIG_SCHED_WALT_PORT
+struct walt_task_group;
+#endif
+
+/* Task group related information */
 struct task_group {
 	struct cgroup_subsys_state css;
 
@@ -413,6 +418,10 @@ struct task_group {
 	struct uclamp_se	uclamp[UCLAMP_CNT];
 	/* Latency-sensitive flag used for a task group */
 	unsigned int		latency_sensitive;
+#endif
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	struct walt_task_group	*walt;
 #endif
 
 };

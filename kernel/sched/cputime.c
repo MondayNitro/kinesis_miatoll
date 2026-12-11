@@ -4,6 +4,10 @@
  */
 #include <linux/cpufreq_times.h>
 #include "sched.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "walt/walt_direct.h"
+#endif
+
 
 #ifdef CONFIG_IRQ_TIME_ACCOUNTING
 
@@ -60,6 +64,10 @@ void irqtime_account_irq(struct task_struct *curr, unsigned int offset)
 
 	cpu = smp_processor_id();
 	delta = sched_clock_cpu(cpu) - irqtime->irq_start_time;
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_account_irq(NULL, curr, cpu, delta, offset == 0);
+#endif
+
 	irqtime->irq_start_time += delta;
 	pc = irq_count() - offset;
 

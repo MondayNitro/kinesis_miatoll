@@ -4,6 +4,10 @@
  * policies)
  */
 #include "sched.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "walt/walt_direct.h"
+#endif
+
 
 #include "pelt.h"
 
@@ -1963,6 +1967,10 @@ static int find_lowest_rq(struct task_struct *task)
 	int lowest_cpu = -1;
 
 	trace_android_rvh_find_lowest_rq(task, lowest_mask, &lowest_cpu);
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_rt_find_lowest_rq(NULL, task, lowest_mask, 0, &lowest_cpu);
+#endif
+
 	if (lowest_cpu >= 0)
 		return lowest_cpu;
 
@@ -2304,6 +2312,15 @@ static int rto_next_cpu(struct root_domain *rd)
 	int this_cpu = smp_processor_id();
 	int next;
 	int cpu;
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		int walt_cpu = -1;
+		android_rvh_rto_next_cpu(NULL, rd->rto_cpu, rd->rto_mask, &walt_cpu);
+		if (walt_cpu >= 0)
+			return walt_cpu;
+	}
+#endif
 
 	/*
 	 * When starting the IPI RT pushing, the rto_cpu is set to -1,
@@ -2773,6 +2790,12 @@ static unsigned int get_rr_interval_rt(struct rq *rq, struct task_struct *task)
 }
 
 #include "cass_rt.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#ifndef CONFIG_SCHED_CASS
+#include "walt/walt_cass_rt.h"
+#endif /* !CONFIG_SCHED_CASS */
+#endif /* CONFIG_SCHED_WALT_PORT */
+
 
 DEFINE_SCHED_CLASS(rt) = {
 

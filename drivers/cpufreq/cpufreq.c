@@ -19,6 +19,10 @@
 #include <linux/cpufreq_times.h>
 #include <linux/cpu_cooling.h>
 #include <linux/delay.h>
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "../../kernel/sched/walt/walt_direct.h"
+#endif
+
 #include <linux/device.h>
 #include <linux/init.h>
 #include <linux/kernel_stat.h>
@@ -692,7 +696,17 @@ static ssize_t show_##file_name				\
 }
 
 show_one(cpuinfo_min_freq, cpuinfo.min_freq);
+#ifndef CONFIG_SCHED_WALT_PORT
 show_one(cpuinfo_max_freq, cpuinfo.max_freq);
+#else
+static ssize_t show_cpuinfo_max_freq(struct cpufreq_policy *policy, char *buf)
+{
+	unsigned int max_freq = policy->cpuinfo.max_freq;
+
+	android_rvh_show_max_freq(NULL, policy, &max_freq);
+	return sprintf(buf, "%u\n", max_freq);
+}
+#endif
 show_one(cpuinfo_transition_latency, cpuinfo.transition_latency);
 show_one(scaling_min_freq, min);
 show_one(scaling_max_freq, max);

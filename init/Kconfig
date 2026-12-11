@@ -1236,6 +1236,15 @@ config CHECKPOINT_RESTORE
 
 	  If unsure, say N here.
 
+
+config SCHED_WALT_PORT
+	bool "Standalone WALT window-based load tracking (6.6 port)"
+	depends on SMP
+	help
+	  Enable the ported Qualcomm WALT scheduler as a standalone scheduler:
+	  window-based task/runqueue metrics, task placement, boost, pipeline
+	  and smart frequency control. No vendor trace-hook framework required.
+
 config SCHED_CASS
 	bool "Capacity Aware Superset Scheduler"
 	depends on SMP

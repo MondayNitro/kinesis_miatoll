@@ -12,6 +12,10 @@
 #include <linux/device.h>
 #include <linux/of.h>
 #include <linux/slab.h>
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "../../kernel/sched/walt/walt_direct.h"
+#endif
+
 #include <linux/string.h>
 #include <linux/sched/topology.h>
 #include <linux/cpuset.h>
@@ -149,6 +153,14 @@ static ssize_t cpu_capacity_show(struct device *dev,
 				 char *buf)
 {
 	struct cpu *cpu = container_of(dev, struct cpu, dev);
+#ifdef CONFIG_SCHED_WALT_PORT
+	{
+		unsigned long capacity = topology_get_cpu_scale(cpu->dev.id);
+		android_rvh_cpu_capacity_show(NULL, &capacity, cpu->dev.id);
+		return sysfs_emit(buf, "%lu\n", capacity);
+	}
+#endif
+
 
 	return sysfs_emit(buf, "%lu\n", topology_get_cpu_scale(cpu->dev.id));
 }

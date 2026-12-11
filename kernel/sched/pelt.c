@@ -26,6 +26,10 @@
 
 #include <linux/sched.h>
 #include "sched.h"
+#ifdef CONFIG_SCHED_WALT_PORT
+#include "walt/walt_direct.h"
+#endif
+
 #include "pelt.h"
 
 #include <trace/events/sched.h>
@@ -408,6 +412,10 @@ int update_dl_rq_load_avg(u64 now, struct rq *rq, int running)
 
 int update_thermal_load_avg(u64 now, struct rq *rq, u64 capacity)
 {
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	android_rvh_update_thermal_stats(NULL, cpu_of(rq));
+#endif
 	if (___update_load_sum(now, &rq->avg_thermal,
 			       capacity,
 			       capacity,
