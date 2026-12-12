@@ -6802,12 +6802,12 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
  */
 static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
-	if (!p->se.sched_delayed)
+	if (!p->se.sched_delayed) {
 #ifdef CONFIG_SCHED_WALT_PORT
-	walt_dequeue_task(NULL, rq, p, flags);
+		walt_dequeue_task(NULL, rq, p, flags);
 #endif
-
 		util_est_dequeue(&rq->cfs, p);
+	}
 
 	if (!__dequeue_task(rq, p, flags))
 		return false;

@@ -1034,12 +1034,11 @@ int get_nohz_timer_target(void)
 		default_cpu = housekeeping_any_cpu(HK_FLAG_TIMER);
 	cpu = default_cpu;
 unlock:
-	rcu_read_unlock();
-	return cpu;
 #ifdef CONFIG_SCHED_WALT_PORT
 	walt_get_nohz_timer_target(NULL, &cpu, &walt_done);
 #endif
-
+	rcu_read_unlock();
+	return cpu;
 }
 
 /*
@@ -2909,11 +2908,6 @@ static int __set_cpus_allowed_ptr(struct task_struct *p,
 	const struct cpumask *cpu_valid_mask = cpu_active_mask;
 	unsigned int dest_cpu;
 	struct rq_flags rf;
-#ifdef CONFIG_SCHED_WALT_PORT
-	walt_set_cpus_allowed_by_task(NULL, cpu_valid_mask, new_mask,
-					     p, &dest_cpu);
-#endif
-
 	struct rq *rq;
 	int ret = 0;
 
@@ -2961,6 +2955,10 @@ static int __set_cpus_allowed_ptr(struct task_struct *p,
 	 * immediately required to distribute the tasks within their new mask.
 	 */
 	dest_cpu = cpumask_any_and_distribute(cpu_valid_mask, new_mask);
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_set_cpus_allowed_by_task(NULL, cpu_valid_mask, new_mask,
+					     p, &dest_cpu);
+#endif
 	if (dest_cpu >= nr_cpu_ids) {
 		ret = -EINVAL;
 		goto out;
@@ -5134,6 +5132,8 @@ void sched_exec(void)
 	struct task_struct *p = current;
 	unsigned long flags;
 	int dest_cpu;
+
+	raw_spin_lock_irqsave(&p->pi_lock, flags);
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_cond = true;
@@ -5142,9 +5142,6 @@ void sched_exec(void)
 			goto unlock;
 	}
 #endif
-
-
-	raw_spin_lock_irqsave(&p->pi_lock, flags);
 	dest_cpu = p->sched_class->select_task_rq(p, task_cpu(p), WF_EXEC);
 	if (dest_cpu == smp_processor_id())
 		goto unlock;

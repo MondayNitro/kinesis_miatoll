@@ -605,9 +605,16 @@ extern bool walt_is_idle_task(struct task_struct *p);
  * Returns the current capacity of cpu after applying both
  * cpu and freq scaling.
  */
+extern unsigned long walt_cpu_capacity[WALT_NR_CPUS];
+
+static inline unsigned long walt_cpu_capacity_of(int cpu)
+{
+	return walt_cpu_capacity[cpu];
+}
+
 static inline unsigned long capacity_curr_of(int cpu)
 {
-	unsigned long max_cap = arch_scale_cpu_capacity(cpu);
+	unsigned long max_cap = walt_cpu_capacity_of(cpu);
 	unsigned long scale_freq = arch_scale_freq_capacity(cpu);
 
 	return cap_scale(max_cap, scale_freq);

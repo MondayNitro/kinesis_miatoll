@@ -54,6 +54,10 @@ DEFINE_SPINLOCK(enforce_high_irq_cpu_lock);
 DEFINE_PER_CPU(int, enforce_high_irq_cpus_refcount);
 
 DEFINE_PER_CPU(struct walt_rq, walt_rq);
+
+/* WALT's capacity after thermal pressure and internal frequency limits;
+ * 5.4 has no rq->cpu_capacity_orig (updated by update_cpu_capacity_helper()). */
+unsigned long walt_cpu_capacity[WALT_NR_CPUS];
 unsigned int sysctl_sched_user_hint;
 static u64 sched_clock_last;
 static bool walt_clock_suspended;
@@ -4248,7 +4252,7 @@ void update_cpu_capacity_helper(int cpu)
 {
 	unsigned long fmax_capacity = arch_scale_cpu_capacity(cpu);
 	unsigned long thermal_pressure = arch_scale_thermal_pressure(cpu);
-	unsigned long thermal_cap, old, walt_capacity;
+	unsigned long thermal_cap, old;
 	struct walt_sched_cluster *cluster;
 
 	if (unlikely(walt_disabled))
@@ -4269,11 +4273,11 @@ void update_cpu_capacity_helper(int cpu)
 					min(cluster->walt_internal_freq_limit, cluster->max_freq),
 					cluster->max_possible_freq);
 
-	old = arch_scale_cpu_capacity(cpu);
-	walt_capacity = min(fmax_capacity, thermal_cap);
+	old = walt_cpu_capacity[cpu];
+	walt_cpu_capacity[cpu] = min(fmax_capacity, thermal_cap);
 
-	if (old != walt_capacity)
-		trace_update_cpu_capacity(cpu, fmax_capacity, walt_capacity);
+	if (old != walt_cpu_capacity[cpu])
+		trace_update_cpu_capacity(cpu, fmax_capacity, walt_cpu_capacity[cpu]);
 }
 
 /*
@@ -4285,7 +4289,7 @@ void walt_update_cpu_capacity(void *unused, int cpu, unsigned long *capacity)
 	unsigned long rt_pressure = arch_scale_cpu_capacity(cpu) - *capacity;
 
 	update_cpu_capacity_helper(cpu);
-	*capacity = max((int)(arch_scale_cpu_capacity(cpu) - rt_pressure), 0);
+	*capacity = max((int)(walt_cpu_capacity[cpu] - rt_pressure), 0);
 }
 
 /*

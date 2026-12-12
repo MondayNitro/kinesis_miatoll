@@ -1967,10 +1967,6 @@ static int find_lowest_rq(struct task_struct *task)
 	int lowest_cpu = -1;
 
 	trace_android_rvh_find_lowest_rq(task, lowest_mask, &lowest_cpu);
-#ifdef CONFIG_SCHED_WALT_PORT
-	walt_rt_find_lowest_rq(NULL, task, lowest_mask, 0, &lowest_cpu);
-#endif
-
 	if (lowest_cpu >= 0)
 		return lowest_cpu;
 
@@ -1990,6 +1986,12 @@ static int find_lowest_rq(struct task_struct *task)
 	ret = cpupri_find_fitness(&rcu_dereference_root_domain(task_rq(task)->rd)->cpupri,
 				  task, lowest_mask,
 				  rt_task_fits_cpu);
+
+#ifdef CONFIG_SCHED_WALT_PORT
+	walt_rt_find_lowest_rq(NULL, task, lowest_mask, ret, &lowest_cpu);
+	if (lowest_cpu >= 0)
+		return lowest_cpu;
+#endif
 	if (!ret)
 		return -1; /* No targets found */
 
