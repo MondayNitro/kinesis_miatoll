@@ -12247,6 +12247,14 @@ static inline void nohz_newidle_balance(struct rq *this_rq) { }
  */
 static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 {
+	unsigned long next_balance = jiffies + HZ;
+	int this_cpu = this_rq->cpu;
+	int continue_balancing = 1;
+	u64 t0, t1, curr_cost = 0;
+	struct sched_domain *sd;
+	int pulled_task = 0;
+
+	update_misfit_status(NULL, this_rq);
 
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
@@ -12256,14 +12264,6 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 			return pulled_task;
 	}
 #endif
-	unsigned long next_balance = jiffies + HZ;
-	int this_cpu = this_rq->cpu;
-	int continue_balancing = 1;
-	u64 t0, t1, curr_cost = 0;
-	struct sched_domain *sd;
-	int pulled_task = 0;
-
-	update_misfit_status(NULL, this_rq);
 
 	/*
 	 * There is a task waiting to run. No need to search for one.
