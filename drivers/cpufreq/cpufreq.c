@@ -703,7 +703,7 @@ static ssize_t show_cpuinfo_max_freq(struct cpufreq_policy *policy, char *buf)
 {
 	unsigned int max_freq = policy->cpuinfo.max_freq;
 
-	android_rvh_show_max_freq(NULL, policy, &max_freq);
+	walt_show_max_freq(NULL, policy, &max_freq);
 	return sprintf(buf, "%u\n", max_freq);
 }
 #endif

@@ -1037,7 +1037,7 @@ unlock:
 	rcu_read_unlock();
 	return cpu;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_get_nohz_timer_target(NULL, &cpu, &walt_done);
+	walt_get_nohz_timer_target(NULL, &cpu, &walt_done);
 #endif
 
 }
@@ -2350,7 +2350,7 @@ static inline bool is_cpu_allowed(struct task_struct *p, int cpu)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_allowed = true;
-		android_rvh_is_cpu_allowed(NULL, p, cpu, &walt_allowed);
+		walt_is_cpu_allowed(NULL, p, cpu, &walt_allowed);
 		if (!walt_allowed)
 			return false;
 	}
@@ -2910,7 +2910,7 @@ static int __set_cpus_allowed_ptr(struct task_struct *p,
 	unsigned int dest_cpu;
 	struct rq_flags rf;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_set_cpus_allowed_by_task(NULL, cpu_valid_mask, new_mask,
+	walt_set_cpus_allowed_by_task(NULL, cpu_valid_mask, new_mask,
 					     p, &dest_cpu);
 #endif
 
@@ -3026,7 +3026,7 @@ void set_task_cpu(struct task_struct *p, unsigned int new_cpu)
 
 	trace_sched_migrate_task(p, new_cpu);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_set_task_cpu(NULL, p, new_cpu);
+	walt_set_task_cpu(NULL, p, new_cpu);
 #endif
 
 
@@ -3643,7 +3643,7 @@ static inline bool ttwu_queue_cond(struct task_struct *p, int cpu)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_cond = true;
-		android_rvh_ttwu_cond(NULL, cpu, &walt_cond);
+		walt_ttwu_cond(NULL, cpu, &walt_cond);
 		if (!walt_cond)
 			return false;
 	}
@@ -3873,7 +3873,7 @@ int try_to_wake_up(struct task_struct *p, unsigned int state, int wake_flags)
 
 	wake_flags |= WF_TTWU;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_try_to_wake_up(NULL, p);
+	walt_try_to_wake_up(NULL, p);
 #endif
 
 
@@ -4373,11 +4373,11 @@ int sched_fork(unsigned long clone_flags, struct task_struct *p)
 #endif
 
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_sched_fork_init(NULL, p);
+	walt_sched_fork_init(NULL, p);
 #endif
 
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_new_task_stats(NULL, p);
+	walt_new_task_stats(NULL, p);
 #endif
 	/*
 	 * We mark the process as NEW here. This guarantees that
@@ -4497,7 +4497,7 @@ void wake_up_new_task(struct task_struct *p)
 	struct rq *rq;
 	int wake_flags = WF_FORK;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_wake_up_new_task(NULL, p);
+	walt_wake_up_new_task(NULL, p);
 #endif
 
 
@@ -5137,7 +5137,7 @@ void sched_exec(void)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_cond = true;
-		android_rvh_sched_exec(NULL, &walt_cond);
+		walt_sched_exec(NULL, &walt_cond);
 		if (!walt_cond)
 			goto unlock;
 	}
@@ -5260,10 +5260,9 @@ void scheduler_tick(void)
 	trigger_load_balance(rq);
 #endif
 
-	trace_android_vh_scheduler_tick(rq);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_tick_entry(NULL, rq);
-	android_vh_scheduler_tick(NULL, rq);
+	walt_tick_entry(NULL, rq);
+	walt_scheduler_tick(NULL, rq);
 	long_running_rt_task_notifier(NULL, rq);
 #endif
 
@@ -6259,7 +6258,7 @@ static void __sched notrace __schedule(int sched_mode)
 picked:
 
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_schedule(NULL, prev, next, rq);
+	walt_schedule(NULL, prev, next, rq);
 #endif
 	clear_tsk_need_resched(prev);
 	clear_preempt_need_resched();
@@ -9091,7 +9090,7 @@ int sched_cpu_starting(unsigned int cpu)
 {
 	sched_core_cpu_starting(cpu);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_sched_cpu_starting(NULL, cpu);
+	walt_sched_cpu_starting(NULL, cpu);
 #endif
 
 	sched_rq_cpu_starting(cpu);
@@ -9171,7 +9170,7 @@ int sched_cpu_dying(unsigned int cpu)
 
 	calc_load_migrate(rq);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_sched_cpu_dying(NULL, cpu);
+	walt_sched_cpu_dying(NULL, cpu);
 #endif
 
 	update_max_interval();
@@ -9893,7 +9892,7 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	struct task_group *tg = css_tg(css);
 	struct task_group *parent = css_tg(css->parent);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_cpu_cgroup_online(NULL, css);
+	walt_cpu_cgroup_online(NULL, css);
 #endif
 
 
@@ -9948,7 +9947,7 @@ static void cpu_cgroup_attach(struct cgroup_taskset *tset)
 	struct task_struct *task;
 	struct cgroup_subsys_state *css;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_cpu_cgroup_attach(NULL, tset);
+	walt_cpu_cgroup_attach(NULL, tset);
 #endif
 
 

@@ -357,7 +357,7 @@ static bool build_perf_domains(const struct cpumask *cpu_map)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_eas_check = true;
-		android_rvh_build_perf_domains(NULL, &walt_eas_check);
+		walt_build_perf_domains(NULL, &walt_eas_check);
 		if (!walt_eas_check)
 			goto free;
 	}

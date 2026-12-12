@@ -65,7 +65,7 @@ void irqtime_account_irq(struct task_struct *curr, unsigned int offset)
 	cpu = smp_processor_id();
 	delta = sched_clock_cpu(cpu) - irqtime->irq_start_time;
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_account_irq(NULL, curr, cpu, delta, offset == 0);
+	walt_account_irq(NULL, curr, cpu, delta, offset == 0);
 #endif
 
 	irqtime->irq_start_time += delta;

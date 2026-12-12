@@ -314,11 +314,6 @@ static int halt_cpus(struct cpumask *cpus, enum pause_type type, enum pause_clie
 
 	/* add the cpus to the halt mask */
 	for_each_cpu(cpu, cpus) {
-		if (cpu == cpumask_first(system_32bit_el0_cpumask())) {
-			ret = -EINVAL;
-			goto out;
-		}
-
 		halt_cpu_state = per_cpu_ptr(&halt_state, cpu);
 
 		if (type == HALT)
@@ -516,7 +511,7 @@ bool cpus_halted_by_client(struct cpumask *cpus, enum pause_client client)
 	return false;
 }
 
-void android_rvh_get_nohz_timer_target(void *unused, int *cpu, bool *done)
+void walt_get_nohz_timer_target(void *unused, int *cpu, bool *done)
 {
 	int i, default_cpu = -1;
 	struct sched_domain *sd;
@@ -591,14 +586,14 @@ unlock:
 }
 
 /**
- * android_rvh_set_cpus_allowed_by_task: disallow cpus that are halted
+ * walt_set_cpus_allowed_by_task: disallow cpus that are halted
  *
  * NOTES: may be called if migration is disabled for the task
  *        if per-cpu-kthread, must not deliberately return an invalid cpu
  *        if !per-cpu-kthread, may return an invalid cpu (reject dest_cpu)
  *        must not change cpu in in_exec 32bit task case
  */
-void android_rvh_set_cpus_allowed_by_task(void *unused,
+void walt_set_cpus_allowed_by_task(void *unused,
 						 const struct cpumask *cpu_valid_mask,
 						 const struct cpumask *new_mask,
 						 struct task_struct *p,
@@ -628,9 +623,9 @@ void android_rvh_set_cpus_allowed_by_task(void *unused,
 }
 
 /**
- * android_rvh_rto_next-cpu: disallow halted cpus for irq workfunctions
+ * walt_rto_next-cpu: disallow halted cpus for irq workfunctions
  */
-void android_rvh_rto_next_cpu(void *unused, int rto_cpu, struct cpumask *rto_mask, int *cpu)
+void walt_rto_next_cpu(void *unused, int rto_cpu, struct cpumask *rto_mask, int *cpu)
 {
 	cpumask_t allowed_cpus;
 
@@ -645,11 +640,11 @@ void android_rvh_rto_next_cpu(void *unused, int rto_cpu, struct cpumask *rto_mas
 }
 
 /**
- * android_rvh_is_cpu_allowed: disallow cpus that are halted
+ * walt_is_cpu_allowed: disallow cpus that are halted
  *
  * NOTE: this function will not be called if migration is disabled for the task.
  */
-void android_rvh_is_cpu_allowed(void *unused, struct task_struct *p, int cpu, bool *allowed)
+void walt_is_cpu_allowed(void *unused, struct task_struct *p, int cpu, bool *allowed)
 {
 	if (unlikely(walt_disabled))
 		return;

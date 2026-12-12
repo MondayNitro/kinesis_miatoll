@@ -414,7 +414,7 @@ int update_thermal_load_avg(u64 now, struct rq *rq, u64 capacity)
 {
 
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_update_thermal_stats(NULL, cpu_of(rq));
+	walt_update_thermal_stats(NULL, cpu_of(rq));
 #endif
 	if (___update_load_sum(now, &rq->avg_thermal,
 			       capacity,

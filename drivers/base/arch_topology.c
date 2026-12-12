@@ -156,7 +156,7 @@ static ssize_t cpu_capacity_show(struct device *dev,
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		unsigned long capacity = topology_get_cpu_scale(cpu->dev.id);
-		android_rvh_cpu_capacity_show(NULL, &capacity, cpu->dev.id);
+		walt_cpu_capacity_show(NULL, &capacity, cpu->dev.id);
 		return sysfs_emit(buf, "%lu\n", capacity);
 	}
 #endif

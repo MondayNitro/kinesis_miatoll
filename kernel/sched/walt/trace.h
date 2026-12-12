@@ -981,7 +981,7 @@ TRACE_EVENT(walt_lb_cpu_util,
 		__entry->nr_big			= wrq->walt_stats.nr_big_tasks;
 		__entry->nr_rtg_high_prio_tasks	= walt_nr_rtg_high_prio(cpu);
 		__entry->cpu_util		= cpu_util(cpu);
-		__entry->capacity_orig		= capacity_orig_of(cpu);
+		__entry->capacity_orig		= arch_scale_cpu_capacity(cpu);
 	),
 
 	TP_printk("cpu=%d nr_running=%u cfs_nr_running=%u nr_big=%u nr_rtg_hp=%u cpu_util=%u capacity_orig=%u",
@@ -1028,7 +1028,7 @@ TRACE_EVENT(sched_cpu_util,
 		__entry->cpu_util_cum	= cpu_util_cum(cpu);
 		__entry->capacity_curr	= capacity_curr_of(cpu);
 		__entry->capacity	= capacity_of(cpu);
-		__entry->capacity_orig	= capacity_orig_of(cpu);
+		__entry->capacity_orig	= arch_scale_cpu_capacity(cpu);
 		__entry->idle_exit_latency	= walt_get_idle_exit_latency(cpu_rq(cpu));
 		__entry->irqload		= sched_irqload(cpu);
 		__entry->online			= cpu_online(cpu);
@@ -1617,14 +1617,14 @@ TRACE_EVENT(sched_task_handler,
 TRACE_EVENT(update_cpu_capacity,
 
 	TP_PROTO(int cpu, unsigned long fmax_capacity,
-		unsigned long rq_cpu_capacity_orig),
+		unsigned long walt_capacity),
 
-	TP_ARGS(cpu, fmax_capacity, rq_cpu_capacity_orig),
+	TP_ARGS(cpu, fmax_capacity, walt_capacity),
 
 	TP_STRUCT__entry(
 		__field(int, cpu)
 		__field(unsigned long, fmax_capacity)
-		__field(unsigned long, rq_cpu_capacity_orig)
+		__field(unsigned long, walt_capacity)
 		__field(unsigned long, arch_capacity)
 		__field(unsigned long, thermal_cap)
 		__field(unsigned long, max_possible_freq)
@@ -1636,7 +1636,7 @@ TRACE_EVENT(update_cpu_capacity,
 
 		__entry->cpu = cpu;
 		__entry->fmax_capacity = fmax_capacity;
-		__entry->rq_cpu_capacity_orig = rq_cpu_capacity_orig;
+		__entry->walt_capacity = walt_capacity;
 		__entry->arch_capacity = arch_scale_cpu_capacity(cpu);
 		__entry->thermal_cap = arch_scale_cpu_capacity(cpu) -
 					arch_scale_thermal_pressure(cpu);
@@ -1644,11 +1644,11 @@ TRACE_EVENT(update_cpu_capacity,
 		__entry->max_possible_freq = cluster->max_possible_freq;
 	),
 
-	TP_printk("cpu=%d arch_capacity=%lu thermal_cap=%lu fmax_capacity=%lu max_freq=%lu max_possible_freq=%lu rq_cpu_capacity_orig=%lu",
+	TP_printk("cpu=%d arch_capacity=%lu thermal_cap=%lu fmax_capacity=%lu max_freq=%lu max_possible_freq=%lu walt_capacity=%lu",
 			__entry->cpu, __entry->arch_capacity,
 			__entry->thermal_cap, __entry->fmax_capacity,
 			__entry->max_freq, __entry->max_possible_freq,
-			__entry->rq_cpu_capacity_orig)
+			__entry->walt_capacity)
 );
 
 

@@ -2316,7 +2316,7 @@ static int rto_next_cpu(struct root_domain *rd)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		int walt_cpu = -1;
-		android_rvh_rto_next_cpu(NULL, rd->rto_cpu, rd->rto_mask, &walt_cpu);
+		walt_rto_next_cpu(NULL, rd->rto_cpu, rd->rto_mask, &walt_cpu);
 		if (walt_cpu >= 0)
 			return walt_cpu;
 	}

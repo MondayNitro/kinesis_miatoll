@@ -527,7 +527,7 @@ void put_task_stack(struct task_struct *tsk)
 void free_task(struct task_struct *tsk)
 {
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_flush_task(NULL, tsk);
+	walt_flush_task(NULL, tsk);
 	kfree(tsk->walt);
 	tsk->walt = NULL;
 #endif

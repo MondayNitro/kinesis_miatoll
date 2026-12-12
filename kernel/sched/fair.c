@@ -5053,7 +5053,7 @@ static inline void update_misfit_status(struct task_struct *p, struct rq *rq)
 #ifdef CONFIG_SCHED_WALT_PORT
 	{
 		bool walt_need_update = true;
-		android_rvh_update_misfit_status(NULL, p, rq, &walt_need_update);
+		walt_update_misfit_status(NULL, p, rq, &walt_need_update);
 		if (!walt_need_update) {
 			rq->misfit_task_load = 0;
 			return;
@@ -6621,7 +6621,7 @@ enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
 	int task_new = !(flags & ENQUEUE_WAKEUP);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_enqueue_task(NULL, rq, p, flags);
+	walt_enqueue_task(NULL, rq, p, flags);
 #endif
 
 	struct sched_entity *se = &p->se;
@@ -6804,7 +6804,7 @@ static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
 	if (!p->se.sched_delayed)
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_dequeue_task(NULL, rq, p, flags);
+	walt_dequeue_task(NULL, rq, p, flags);
 #endif
 
 		util_est_dequeue(&rq->cfs, p);
@@ -9557,7 +9557,7 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 {
 	unsigned long capacity = scale_rt_capacity(cpu);
 #ifdef CONFIG_SCHED_WALT_PORT
-	android_rvh_update_cpu_capacity(NULL, cpu, &capacity);
+	walt_update_cpu_capacity(NULL, cpu, &capacity);
 #endif
 
 	struct sched_group *sdg = sd->groups;

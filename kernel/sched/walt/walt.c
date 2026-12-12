@@ -692,7 +692,7 @@ __cpu_util_freq_walt(int cpu, struct walt_cpu_load *walt_load, unsigned int *rea
 {
 	u64 util;
 	struct rq *rq = cpu_rq(cpu);
-	unsigned long capacity = capacity_orig_of(cpu);
+	unsigned long capacity = arch_scale_cpu_capacity(cpu);
 	struct walt_rq *wrq = &per_cpu(walt_rq, cpu_of(rq));
 
 	util = scale_time_to_util(freq_policy_load(rq, reason, trace));
@@ -783,7 +783,7 @@ cpu_util_freq_walt(int cpu, struct walt_cpu_load *walt_load, unsigned int *reaso
 	struct walt_cpu_load wl_other = {0};
 	struct walt_cpu_load wl_prime = {0};
 	unsigned long util = 0, util_other = 0, util_prime = 0;
-	unsigned long capacity = capacity_orig_of(cpu);
+	unsigned long capacity = arch_scale_cpu_capacity(cpu);
 	int i, mpct_other, mpct_prime;
 	unsigned long max_nl_other = 0, max_pl_other = 0;
 	unsigned long max_nl_prime = 0, max_pl_prime = 0;
@@ -1740,7 +1740,7 @@ static bool do_pl_notif(struct rq *rq)
 	int cpu = cpu_of(rq);
 
 	/* If already at max freq, bail out */
-	if (capacity_orig_of(cpu) == capacity_curr_of(cpu))
+	if (arch_scale_cpu_capacity(cpu) == capacity_curr_of(cpu))
 		return false;
 
 	prev = max(prev, wrq->old_estimated_time);
@@ -2170,7 +2170,7 @@ static void update_trailblazer_accounting(struct task_struct *p, struct rq *rq,
 	 * as trailblazer worthy, it must be 87.5% or more of the prime CPU capacity.
 	 */
 	trailblazer_capacity =
-		capacity_orig_of(cpumask_first(&cpu_array[0][num_sched_clusters - 1]));
+		arch_scale_cpu_capacity(cpumask_first(&cpu_array[0][num_sched_clusters - 1]));
 	trailblazer_capacity = trailblazer_capacity - (trailblazer_capacity >> 3);
 	if (runtime_scaled >= (u16)trailblazer_capacity) {
 		if (wts->high_util_history > U8_MAX - FINAL_BUCKET_STEP_UP)
@@ -3764,7 +3764,7 @@ void walt_kick_cpu(int cpu)
 }
 
 
-void android_rvh_cpu_cgroup_online(void *unused, struct cgroup_subsys_state *css)
+void walt_cpu_cgroup_online(void *unused, struct cgroup_subsys_state *css)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -3772,7 +3772,7 @@ void android_rvh_cpu_cgroup_online(void *unused, struct cgroup_subsys_state *css
 	walt_update_tg_pointer(css);
 }
 
-void android_rvh_cpu_cgroup_attach(void *unused,
+void walt_cpu_cgroup_attach(void *unused,
 						struct cgroup_taskset *tset)
 {
 	struct task_struct *task;
@@ -4248,9 +4248,8 @@ void update_cpu_capacity_helper(int cpu)
 {
 	unsigned long fmax_capacity = arch_scale_cpu_capacity(cpu);
 	unsigned long thermal_pressure = arch_scale_thermal_pressure(cpu);
-	unsigned long thermal_cap, old;
+	unsigned long thermal_cap, old, walt_capacity;
 	struct walt_sched_cluster *cluster;
-	struct rq *rq = cpu_rq(cpu);
 
 	if (unlikely(walt_disabled))
 		return;
@@ -4270,23 +4269,23 @@ void update_cpu_capacity_helper(int cpu)
 					min(cluster->walt_internal_freq_limit, cluster->max_freq),
 					cluster->max_possible_freq);
 
-	old = rq->cpu_capacity_orig;
-	rq->cpu_capacity_orig = min(fmax_capacity, thermal_cap);
+	old = arch_scale_cpu_capacity(cpu);
+	walt_capacity = min(fmax_capacity, thermal_cap);
 
-	if (old != rq->cpu_capacity_orig)
-		trace_update_cpu_capacity(cpu, fmax_capacity, rq->cpu_capacity_orig);
+	if (old != walt_capacity)
+		trace_update_cpu_capacity(cpu, fmax_capacity, walt_capacity);
 }
 
 /*
- * The intention of this hook is to update cpu_capacity_orig as well as
- * (*capacity), otherwise we will end up capacity_of() > capacity_orig_of().
+ * The intention of this hook is to update WALT capacity as well as
+ * (*capacity), otherwise we will end up capacity_of() > arch_scale_cpu_capacity().
  */
-void android_rvh_update_cpu_capacity(void *unused, int cpu, unsigned long *capacity)
+void walt_update_cpu_capacity(void *unused, int cpu, unsigned long *capacity)
 {
 	unsigned long rt_pressure = arch_scale_cpu_capacity(cpu) - *capacity;
 
 	update_cpu_capacity_helper(cpu);
-	*capacity = max((int)(cpu_rq(cpu)->cpu_capacity_orig - rt_pressure), 0);
+	*capacity = max((int)(arch_scale_cpu_capacity(cpu) - rt_pressure), 0);
 }
 
 /*
@@ -4683,7 +4682,7 @@ walt_dec_cumulative_runnable_avg(struct rq *rq, struct task_struct *p)
 				      -(s64)wts->pred_demand_scaled);
 }
 
-void android_rvh_wake_up_new_task(void *unused, struct task_struct *new)
+void walt_wake_up_new_task(void *unused, struct task_struct *new)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -4703,21 +4702,21 @@ static void walt_cpu_frequency_limits(void *unused, struct cpufreq_policy *polic
 		update_cpu_capacity_helper(cpu);
 }
 
-void android_rvh_sched_cpu_starting(void *unused, int cpu)
+void walt_sched_cpu_starting(void *unused, int cpu)
 {
 	if (unlikely(walt_disabled))
 		return;
 	clear_walt_request(cpu);
 }
 
-void android_rvh_sched_cpu_dying(void *unused, int cpu)
+void walt_sched_cpu_dying(void *unused, int cpu)
 {
 	if (unlikely(walt_disabled))
 		return;
 	clear_walt_request(cpu);
 }
 
-void android_rvh_set_task_cpu(void *unused, struct task_struct *p, unsigned int new_cpu)
+void walt_set_task_cpu(void *unused, struct task_struct *p, unsigned int new_cpu)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -4728,22 +4727,16 @@ void android_rvh_set_task_cpu(void *unused, struct task_struct *p, unsigned int 
 		WALT_BUG(WALT_BUG_WALT, p, "selecting unaffined cpu=%d comm=%s(%d) affinity=0x%lx",
 			 new_cpu, p->comm, p->pid, (*(cpumask_bits(p->cpus_ptr))));
 
-	if (!p->in_execve &&
-	    is_compat_thread(task_thread_info(p)) &&
-	    !cpumask_test_cpu(new_cpu, system_32bit_el0_cpumask()))
-		WALT_BUG(WALT_BUG_WALT, p,
-			 "selecting non 32 bit cpu=%d comm=%s(%d) 32bit_cpus=0x%lx",
-			 new_cpu, p->comm, p->pid, (*(cpumask_bits(system_32bit_el0_cpumask()))));
 }
 
-void android_rvh_new_task_stats(void *unused, struct task_struct *p)
+void walt_new_task_stats(void *unused, struct task_struct *p)
 {
 	if (unlikely(walt_disabled))
 		return;
 	mark_task_starting(p);
 }
 
-void android_rvh_account_irq(void *unused, struct task_struct *curr, int cpu,
+void walt_account_irq(void *unused, struct task_struct *curr, int cpu,
 					s64 delta, bool start)
 {
 	struct rq *rq;
@@ -4776,14 +4769,14 @@ void android_rvh_account_irq(void *unused, struct task_struct *curr, int cpu,
 	}
 }
 
-void android_rvh_flush_task(void *unused, struct task_struct *p)
+void walt_flush_task(void *unused, struct task_struct *p)
 {
 	if (unlikely(walt_disabled))
 		return;
 	walt_task_dead(p);
 }
 
-void android_rvh_enqueue_task(void *unused, struct rq *rq,
+void walt_enqueue_task(void *unused, struct rq *rq,
 		struct task_struct *p, int flags)
 {
 	u64 wallclock;
@@ -4873,7 +4866,7 @@ void android_rvh_enqueue_task(void *unused, struct rq *rq,
 	trace_sched_enq_deq_task(p, 1, cpumask_bits(p->cpus_ptr)[0], is_mvp(wts));
 }
 
-void android_rvh_dequeue_task(void *unused, struct rq *rq,
+void walt_dequeue_task(void *unused, struct rq *rq,
 		struct task_struct *p, int flags)
 {
 	struct walt_rq *wrq = &per_cpu(walt_rq, cpu_of(rq));
@@ -4935,7 +4928,7 @@ void android_rvh_dequeue_task(void *unused, struct rq *rq,
 	trace_sched_enq_deq_task(p, 0, cpumask_bits(p->cpus_ptr)[0], is_mvp(wts));
 }
 
-void android_rvh_update_misfit_status(void *unused, struct task_struct *p,
+void walt_update_misfit_status(void *unused, struct task_struct *p,
 		struct rq *rq, bool *need_update)
 {
 	struct walt_task_struct *wts;
@@ -4973,7 +4966,7 @@ void android_rvh_update_misfit_status(void *unused, struct task_struct *p,
 }
 
 /* utility function to update walt signals at wakeup */
-void android_rvh_try_to_wake_up(void *unused, struct task_struct *p)
+void walt_try_to_wake_up(void *unused, struct task_struct *p)
 {
 	struct rq *rq = cpu_rq(task_cpu(p));
 	struct walt_task_struct *wts = (struct walt_task_struct *) p->walt;
@@ -5048,7 +5041,7 @@ static unsigned long calculate_ipc(int cpu)
 	return ipc;
 }
 
-void android_rvh_tick_entry(void *unused, struct rq *rq)
+void walt_tick_entry(void *unused, struct rq *rq)
 {
 	u64 wallclock;
 
@@ -5121,7 +5114,7 @@ bool should_oscillate(unsigned int busy_cpu, int *no_oscillate_reason)
 	return true;
 }
 
-void android_vh_scheduler_tick(void *unused, struct rq *rq)
+void walt_scheduler_tick(void *unused, struct rq *rq)
 {
 	struct walt_related_thread_group *grp;
 	unsigned int old_load, last_ipc_level, curr_ipc_level;
@@ -5199,7 +5192,7 @@ void android_vh_scheduler_tick(void *unused, struct rq *rq)
 	}
 }
 
-void android_rvh_schedule(void *unused, struct task_struct *prev,
+void walt_schedule(void *unused, struct task_struct *prev,
 		struct task_struct *next, struct rq *rq)
 {
 	u64 wallclock;
@@ -5229,7 +5222,7 @@ void android_rvh_schedule(void *unused, struct task_struct *prev,
 	}
 }
 
-void android_rvh_sched_fork_init(void *unused, struct task_struct *p)
+void walt_sched_fork_init(void *unused, struct task_struct *p)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -5237,7 +5230,7 @@ void android_rvh_sched_fork_init(void *unused, struct task_struct *p)
 	__sched_fork_init(p);
 }
 
-void android_rvh_ttwu_cond(void *unused, int cpu, bool *cond)
+void walt_ttwu_cond(void *unused, int cpu, bool *cond)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -5245,21 +5238,21 @@ void android_rvh_ttwu_cond(void *unused, int cpu, bool *cond)
 			(cpu != smp_processor_id());
 }
 
-void android_rvh_sched_exec(void *unused, bool *cond)
+void walt_sched_exec(void *unused, bool *cond)
 {
 	if (unlikely(walt_disabled))
 		return;
 	*cond = true;
 }
 
-void android_rvh_build_perf_domains(void *unused, bool *eas_check)
+void walt_build_perf_domains(void *unused, bool *eas_check)
 {
 	if (unlikely(walt_disabled))
 		return;
 	*eas_check = true;
 }
 
-void android_rvh_update_thermal_stats(void *unused, int cpu)
+void walt_update_thermal_stats(void *unused, int cpu)
 {
 	if (unlikely(walt_disabled))
 		return;
@@ -5574,7 +5567,7 @@ static void walt_init(struct work_struct *work)
 }
 
 static DECLARE_WORK(walt_init_work, walt_init);
-static void android_vh_update_topology_flags_workfn(void *unused, void *unused2)
+static void walt_update_topology_flags_workfn(void *unused, void *unused2)
 {
 	schedule_work(&walt_init_work);
 }
